@@ -1,0 +1,1220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>STUN + TURN Internet Video Call</title>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
+<style>
+*{
+    box-sizing:border-box;
+    font-family:Arial,sans-serif;
+}
+
+body{
+    margin:0;
+    background:#06111f;
+    color:white;
+}
+
+.container{
+    width:min(950px,100%);
+    margin:auto;
+    padding:18px;
+}
+
+h1{
+    text-align:center;
+    margin:8px 0 20px;
+}
+
+.card{
+    background:#102238;
+    border-radius:20px;
+    padding:20px;
+    margin-bottom:15px;
+    box-shadow:0 12px 35px #0006;
+}
+
+.info{
+    text-align:center;
+    background:#0a1b2d;
+    padding:12px;
+    border-radius:14px;
+    line-height:1.6;
+}
+
+button,input{
+    width:100%;
+    padding:15px;
+    margin-top:10px;
+    border:0;
+    border-radius:13px;
+    font-size:17px;
+}
+
+button{
+    background:#168cff;
+    color:white;
+    font-weight:bold;
+    cursor:pointer;
+}
+
+button:hover{
+    background:#0d7ce6;
+}
+
+button:active{
+    transform:scale(.98);
+}
+
+input{
+    background:#1b324b;
+    color:white;
+    outline:none;
+}
+
+.room{
+    text-align:center;
+    background:#06111f;
+    padding:20px;
+    margin-top:15px;
+    border-radius:16px;
+}
+
+.roomNumber{
+    font-size:42px;
+    letter-spacing:8px;
+    color:#42c8ff;
+    font-weight:bold;
+    margin:12px;
+}
+
+#status{
+    text-align:center;
+    color:#69d7ff;
+    margin-top:14px;
+}
+
+#app{
+    display:none;
+}
+
+video{
+    width:100%;
+    background:#000;
+    border-radius:18px;
+    max-height:550px;
+    object-fit:contain;
+}
+
+#selfCard{
+    display:none;
+}
+
+.videoTitle{
+    font-weight:bold;
+    margin-bottom:10px;
+}
+
+.chat{
+    height:280px;
+    overflow-y:auto;
+    background:#06111f;
+    padding:12px;
+    border-radius:15px;
+}
+
+.msg{
+    width:max-content;
+    max-width:80%;
+    padding:10px 14px;
+    margin:7px 0;
+    border-radius:14px;
+    background:#1c3855;
+    word-break:break-word;
+}
+
+.msg.mine{
+    margin-left:auto;
+    background:#168cff;
+}
+
+.send{
+    display:flex;
+    gap:8px;
+}
+
+.send input{
+    flex:1;
+}
+
+.send button{
+    width:105px;
+}
+
+.settings{
+    margin-top:15px;
+}
+
+details{
+    background:#0a1b2d;
+    border-radius:13px;
+    padding:12px;
+}
+
+summary{
+    cursor:pointer;
+    font-weight:bold;
+}
+
+.note{
+    color:#9fb3c7;
+    font-size:13px;
+    line-height:1.5;
+    margin-top:10px;
+}
+
+.success{
+    color:#6cff9b;
+}
+
+.error{
+    color:#ff7474;
+}
+
+@media(max-width:600px){
+    .roomNumber{
+        font-size:34px;
+    }
+
+    .send button{
+        width:85px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>🌍 Internet Video Call</h1>
+
+<!-- SETUP -->
+<div id="setup" class="card">
+
+    <div class="info">
+        📱 <b>Mobile</b> → Camera + Microphone<br>
+        💻 <b>Computer</b> → Watch + Audio + Messages<br>
+        🌐 STUN + TURN WebRTC
+    </div>
+
+    <button onclick="createRoom()">
+        ➕ CREATE ROOM
+    </button>
+
+    <div id="createdRoom"></div>
+
+    <input
+        id="roomInput"
+        type="text"
+        maxlength="6"
+        inputmode="numeric"
+        placeholder="Enter 6-digit Room Number">
+
+    <button onclick="joinRoom()">
+        🔗 JOIN ROOM
+    </button>
+
+    <div id="status">
+        Choose Create Room or Join Room.
+    </div>
+
+    <!-- TURN SETTINGS -->
+    <div class="settings">
+
+        <details>
+
+            <summary>
+                ⚙️ TURN Server Settings
+            </summary>
+
+            <input
+                id="turnURL"
+                placeholder="TURN URL, e.g. turn:your-server:3478">
+
+            <input
+                id="turnUsername"
+                placeholder="TURN Username">
+
+            <input
+                id="turnPassword"
+                type="password"
+                placeholder="TURN Password">
+
+            <div class="note">
+                STUN is already included.
+                For TURN, enter credentials from your own TURN
+                service/server. Do not share TURN passwords publicly.
+            </div>
+
+        </details>
+
+    </div>
+
+</div>
+
+
+<!-- MAIN APP -->
+<div id="app">
+
+    <div class="card">
+
+        <div id="roleInfo" class="info"></div>
+
+    </div>
+
+
+    <!-- REMOTE VIDEO -->
+    <div class="card">
+
+        <div class="videoTitle">
+            📹 Remote Video
+        </div>
+
+        <video
+            id="remoteVideo"
+            autoplay
+            playsinline
+            controls>
+        </video>
+
+        <button onclick="enableAudio()">
+            🔊 Enable Remote Audio
+        </button>
+
+    </div>
+
+
+    <!-- MOBILE SELF VIDEO -->
+    <div id="selfCard" class="card">
+
+        <div class="videoTitle">
+            📱 Your Camera
+        </div>
+
+        <video
+            id="selfVideo"
+            autoplay
+            muted
+            playsinline>
+        </video>
+
+    </div>
+
+
+    <!-- CHAT -->
+    <div class="card">
+
+        <h2>💬 Messages</h2>
+
+        <div
+            id="messages"
+            class="chat">
+        </div>
+
+        <div class="send">
+
+            <input
+                id="messageInput"
+                placeholder="Write a message..."
+                onkeydown="
+                if(event.key==='Enter')
+                sendMessage()
+                ">
+
+            <button onclick="sendMessage()">
+                Send
+            </button>
+
+        </div>
+
+    </div>
+
+</div>
+
+</div>
+
+
+<script>
+
+/* =====================================================
+   GLOBAL VARIABLES
+===================================================== */
+
+let peer = null;
+let conn = null;
+let mediaCall = null;
+let localStream = null;
+
+let role = "";
+let roomNumber = "";
+
+
+/* =====================================================
+   STUN + TURN CONFIGURATION
+===================================================== */
+
+function getIceConfig(){
+
+    /*
+       Google public STUN server.
+       STUN helps WebRTC discover a direct route.
+    */
+
+    const servers = [
+
+        {
+            urls:"stun:stun.l.google.com:19302"
+        },
+
+        {
+            urls:"stun:stun1.l.google.com:19302"
+        },
+
+        {
+            urls:"stun:stun2.l.google.com:19302"
+        }
+
+    ];
+
+
+    /*
+       Optional TURN server.
+
+       Enter YOUR TURN credentials in the
+       settings boxes before creating/joining.
+    */
+
+    const turnURL =
+        document.getElementById("turnURL").value.trim();
+
+    const turnUsername =
+        document.getElementById("turnUsername").value.trim();
+
+    const turnPassword =
+        document.getElementById("turnPassword").value;
+
+
+    if(
+        turnURL &&
+        turnUsername &&
+        turnPassword
+    ){
+
+        servers.push({
+
+            urls:turnURL,
+
+            username:turnUsername,
+
+            credential:turnPassword
+
+        });
+
+    }
+
+
+    return {
+
+        iceServers:servers,
+
+        sdpSemantics:"unified-plan"
+
+    };
+
+}
+
+
+/* =====================================================
+   STATUS
+===================================================== */
+
+function setStatus(text){
+
+    document.getElementById(
+        "status"
+    ).innerText=text;
+
+}
+
+
+/* =====================================================
+   SHOW APP
+===================================================== */
+
+function showApp(){
+
+    document.getElementById(
+        "setup"
+    ).style.display="none";
+
+    document.getElementById(
+        "app"
+    ).style.display="block";
+
+}
+
+
+/* =====================================================
+   MOBILE CAMERA + MICROPHONE
+===================================================== */
+
+async function getMobileMedia(){
+
+    /*
+       ONLY MOBILE CALLS THIS FUNCTION.
+
+       COMPUTER NEVER CALLS getUserMedia().
+    */
+
+    if(
+        !navigator.mediaDevices ||
+        !navigator.mediaDevices.getUserMedia
+    ){
+
+        alert(
+            "Camera requires HTTPS or localhost."
+        );
+
+        return false;
+
+    }
+
+
+    try{
+
+        localStream =
+            await navigator.mediaDevices.getUserMedia({
+
+                video:{
+                    facingMode:"user",
+                    width:{
+                        ideal:1280
+                    },
+                    height:{
+                        ideal:720
+                    }
+                },
+
+                audio:true
+
+            });
+
+
+        document.getElementById(
+            "selfVideo"
+        ).srcObject=localStream;
+
+
+        return true;
+
+    }catch(error){
+
+        console.error(error);
+
+        if(error.name==="NotFoundError"){
+
+            alert(
+                "No camera or microphone was found. " +
+                "Use Create Room on the mobile."
+            );
+
+        }
+
+        else if(error.name==="NotAllowedError"){
+
+            alert(
+                "Camera/microphone permission was denied."
+            );
+
+        }
+
+        else{
+
+            alert(
+                "Media error: "+error.name
+            );
+
+        }
+
+        return false;
+
+    }
+
+}
+
+
+/* =====================================================
+   CREATE ROOM
+===================================================== */
+
+async function createRoom(){
+
+    role="mobile";
+
+
+    setStatus(
+        "Starting mobile camera..."
+    );
+
+
+    const mediaOK =
+        await getMobileMedia();
+
+
+    if(!mediaOK){
+
+        setStatus(
+            "Camera/microphone could not start."
+        );
+
+        return;
+
+    }
+
+
+    roomNumber =
+        String(
+            Math.floor(
+                100000+
+                Math.random()*900000
+            )
+        );
+
+
+    document.getElementById(
+        "createdRoom"
+    ).innerHTML=`
+
+        <div class="room">
+
+            <div>ROOM NUMBER</div>
+
+            <div class="roomNumber">
+                ${roomNumber}
+            </div>
+
+            <div>
+                Enter this number on the computer.
+            </div>
+
+        </div>
+
+    `;
+
+
+    const config =
+        getIceConfig();
+
+
+    /*
+       Unique room Peer ID.
+    */
+
+    peer =
+        new Peer(
+            "mobile-"+roomNumber,
+            {
+                config:config,
+                debug:1
+            }
+        );
+
+
+    peer.on("open",()=>{
+
+        setStatus(
+            "Room created. Waiting for computer..."
+        );
+
+    });
+
+
+    peer.on("connection",(newConn)=>{
+
+        conn=newConn;
+
+        setupDataConnection();
+
+    });
+
+
+    peer.on("error",(error)=>{
+
+        console.error(error);
+
+        setStatus(
+            "PeerJS error: "+error.type
+        );
+
+    });
+
+}
+
+
+/* =====================================================
+   JOIN ROOM
+===================================================== */
+
+function joinRoom(){
+
+    role="computer";
+
+
+    roomNumber =
+        document
+        .getElementById("roomInput")
+        .value.trim();
+
+
+    if(!/^\d{6}$/.test(roomNumber)){
+
+        alert(
+            "Enter the 6-digit room number."
+        );
+
+        return;
+
+    }
+
+
+    setStatus(
+        "Connecting to mobile..."
+    );
+
+
+    const config =
+        getIceConfig();
+
+
+    /*
+       Computer gets a random Peer ID.
+
+       NO CAMERA.
+       NO MICROPHONE.
+    */
+
+    peer =
+        new Peer({
+
+            config:config,
+
+            debug:1
+
+        });
+
+
+    peer.on("open",(myID)=>{
+
+        console.log(
+            "Computer Peer ID:",
+            myID
+        );
+
+
+        conn =
+            peer.connect(
+                "mobile-"+roomNumber,
+                {
+                    reliable:true
+                }
+            );
+
+
+        setupDataConnection();
+
+    });
+
+
+    /*
+       Computer receives the mobile's
+       one-way video/audio call.
+    */
+
+    peer.on("call",(incomingCall)=>{
+
+        mediaCall=incomingCall;
+
+
+        /*
+           No local stream is supplied.
+
+           This makes it one-way:
+           Mobile → Computer.
+        */
+
+        incomingCall.answer();
+
+
+        incomingCall.on(
+            "stream",
+            (remoteStream)=>{
+
+                const video =
+                    document.getElementById(
+                        "remoteVideo"
+                    );
+
+
+                video.srcObject =
+                    remoteStream;
+
+
+                video.muted=false;
+
+
+                video.play().catch(()=>{
+
+                    console.log(
+                        "User interaction required for audio."
+                    );
+
+                });
+
+            }
+        );
+
+
+        incomingCall.on(
+            "error",
+            error=>{
+
+                console.error(
+                    "Media error:",
+                    error
+                );
+
+            }
+        );
+
+    });
+
+
+    peer.on("error",(error)=>{
+
+        console.error(error);
+
+        setStatus(
+            "Connection error: "+error.type
+        );
+
+    });
+
+}
+
+
+/* =====================================================
+   DATA CONNECTION
+===================================================== */
+
+function setupDataConnection(){
+
+    if(!conn)
+        return;
+
+
+    conn.on("open",()=>{
+
+        showApp();
+
+
+        if(role==="mobile"){
+
+            document.getElementById(
+                "roleInfo"
+            ).innerHTML =
+                "📱 MOBILE — Camera + Microphone";
+
+
+            document.getElementById(
+                "selfCard"
+            ).style.display="block";
+
+
+            setStatus(
+                "Computer connected!"
+            );
+
+
+            /*
+               Mobile tells computer
+               its PeerJS ID.
+            */
+
+            conn.send({
+
+                type:"mobilePeer",
+
+                id:peer.id
+
+            });
+
+        }
+
+
+        else{
+
+            document.getElementById(
+                "roleInfo"
+            ).innerHTML =
+                "💻 COMPUTER — Watch + Audio + Messages";
+
+
+            setStatus(
+                "Connected!"
+            );
+
+
+            /*
+               Computer sends its Peer ID.
+            */
+
+            conn.send({
+
+                type:"computerPeer",
+
+                id:peer.id
+
+            });
+
+        }
+
+    });
+
+
+    conn.on("data",(data)=>{
+
+        handleData(data);
+
+    });
+
+
+    conn.on("close",()=>{
+
+        addMessage(
+            "❌ The other device disconnected.",
+            false
+        );
+
+    });
+
+
+    conn.on("error",(error)=>{
+
+        console.error(
+            "Data connection error:",
+            error
+        );
+
+    });
+
+}
+
+
+/* =====================================================
+   DATA HANDLER
+===================================================== */
+
+function handleData(data){
+
+    if(!data)
+        return;
+
+
+    /*
+       Computer sends its Peer ID.
+       Mobile then calls the computer.
+    */
+
+    if(
+        data.type==="computerPeer" &&
+        role==="mobile"
+    ){
+
+        startMobileCall(
+            data.id
+        );
+
+    }
+
+
+    /*
+       Messages
+    */
+
+    if(data.type==="message"){
+
+        addMessage(
+            data.text,
+            false
+        );
+
+    }
+
+}
+
+
+/* =====================================================
+   MOBILE STARTS VIDEO CALL
+===================================================== */
+
+function startMobileCall(computerPeerID){
+
+    if(!localStream)
+        return;
+
+
+    if(!peer)
+        return;
+
+
+    setStatus(
+        "Starting video call..."
+    );
+
+
+    /*
+       Mobile sends:
+
+       CAMERA
+       +
+       MICROPHONE
+
+       Computer sends nothing back.
+    */
+
+    mediaCall =
+        peer.call(
+            computerPeerID,
+            localStream
+        );
+
+
+    mediaCall.on(
+        "close",
+        ()=>{
+            console.log(
+                "Call ended."
+            );
+        }
+    );
+
+
+    mediaCall.on(
+        "error",
+        error=>{
+            console.error(
+                "Call error:",
+                error
+            );
+        }
+    );
+
+}
+
+
+/* =====================================================
+   ENABLE AUDIO
+===================================================== */
+
+function enableAudio(){
+
+    const video =
+        document.getElementById(
+            "remoteVideo"
+        );
+
+
+    if(!video.srcObject){
+
+        alert(
+            "Waiting for mobile video..."
+        );
+
+        return;
+
+    }
+
+
+    video.muted=false;
+
+    video.volume=1;
+
+
+    video.play()
+    .then(()=>{
+
+        alert(
+            "🔊 Remote audio enabled."
+        );
+
+    })
+    .catch(()=>{
+
+        alert(
+            "Press the play button on the video."
+        );
+
+    });
+
+}
+
+
+/* =====================================================
+   SEND MESSAGE
+===================================================== */
+
+function sendMessage(){
+
+    const input =
+        document.getElementById(
+            "messageInput"
+        );
+
+
+    const text =
+        input.value.trim();
+
+
+    if(!text)
+        return;
+
+
+    if(!conn || !conn.open){
+
+        alert(
+            "Not connected."
+        );
+
+        return;
+
+    }
+
+
+    conn.send({
+
+        type:"message",
+
+        text:text
+
+    });
+
+
+    addMessage(
+        text,
+        true
+    );
+
+
+    input.value="";
+
+    input.focus();
+
+}
+
+
+/* =====================================================
+   ADD MESSAGE
+===================================================== */
+
+function addMessage(
+    text,
+    mine
+){
+
+    const box =
+        document.getElementById(
+            "messages"
+        );
+
+
+    const div =
+        document.createElement(
+            "div"
+        );
+
+
+    div.className =
+        mine
+        ? "msg mine"
+        : "msg";
+
+
+    div.textContent=text;
+
+
+    box.appendChild(div);
+
+
+    box.scrollTop =
+        box.scrollHeight;
+
+}
+
+
+/* =====================================================
+   CLEANUP
+===================================================== */
+
+window.addEventListener(
+    "beforeunload",
+    ()=>{
+
+        if(mediaCall){
+
+            try{
+                mediaCall.close();
+            }catch(e){}
+
+        }
+
+
+        if(conn){
+
+            try{
+                conn.close();
+            }catch(e){}
+
+        }
+
+
+        if(localStream){
+
+            localStream
+            .getTracks()
+            .forEach(
+                track=>track.stop()
+            );
+
+        }
+
+
+        if(peer){
+
+            try{
+                peer.destroy();
+            }catch(e){}
+
+        }
+
+    }
+);
+
+</script>
+
+</body>
+</html>
